@@ -69,8 +69,16 @@ final class TeaVMTestExecutionSupport {
         return false;
     }
 
+    /**
+     * Whether tests run on JVM in addition to TeaVM backends. Can be turned off by {@code teavm.junit.jvm}
+     * system property, for example, when several jobs run the same tests with different backends,
+     * and it's enough to run them on JVM in only one of these jobs.
+     */
+    static final boolean JVM_ENABLED = Boolean.parseBoolean(System.getProperty(PropertyNames.JVM_ENABLED, "true"));
+
     static boolean isSkipJvm(Method method, Class<?> testClass) {
-        return method.isAnnotationPresent(SkipJVM.class) || testClass.isAnnotationPresent(SkipJVM.class);
+        return !JVM_ENABLED || method.isAnnotationPresent(SkipJVM.class)
+                || testClass.isAnnotationPresent(SkipJVM.class);
     }
 
     /** Compiles, runs, and cleans up one test method against every enabled backend. */
@@ -389,10 +397,12 @@ final class TeaVMTestExecutionSupport {
 
         var methodReferences = new ArrayList<MethodReference>();
         var referencePlans = new HashMap<MethodReference, JupiterArgumentsPlan>();
+        var asyncEnabled = isAsyncEnabled(testClass);
         for (var method : methods) {
             if (!isPlatformPresent(method, platform) || ignored.test(method)) {
                 continue;
             }
+            asyncEnabled |= method.isAnnotationPresent(AsyncEnabled.class);
             var classHolder = TeaVMTestInfrastructure.classSource.get(method.getDeclaringClass().getName());
             var methodHolder = classHolder.getMethod(getDescriptor(method));
             methodReferences.add(methodHolder.getReference());
@@ -404,7 +414,8 @@ final class TeaVMTestExecutionSupport {
                     methodHolder.getReference().toString());
             runs.add(run);
         }
-        return new TestEntryPointSpec(testClass.getName(), methodReferences, true, referencePlans, properties);
+        return new TestEntryPointSpec(testClass.getName(), methodReferences, true, referencePlans, properties,
+                asyncEnabled);
     }
 
     static File getOutputPathForClass(Class<?> testClass, TestPlatformSupport<?> platform) {
@@ -423,8 +434,13 @@ final class TeaVMTestExecutionSupport {
                 : Map.<MethodReference, JupiterArgumentsPlan>of();
         var properties = new Properties();
         applyProperties(method.getDeclaringClass(), properties);
+        var asyncEnabled = isAsyncEnabled(testClass) || method.isAnnotationPresent(AsyncEnabled.class);
         return new TestEntryPointSpec(testClass.getName(), List.of(methodHolder.getReference()), false, plans,
-                properties);
+                properties, asyncEnabled);
+    }
+
+    private static boolean isAsyncEnabled(Class<?> cls) {
+        return cls.isAnnotationPresent(AsyncEnabled.class);
     }
 
     static void applyProperties(Class<?> cls, Properties result) {

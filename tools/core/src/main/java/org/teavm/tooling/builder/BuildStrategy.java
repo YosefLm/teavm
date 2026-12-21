@@ -101,5 +101,9 @@ public interface BuildStrategy {
 
     void setAssertionsRemoved(boolean assertionsRemoved);
 
+    void setAsyncEnabled(boolean asyncEnabled);
+
+    void setRuntimeAsync(boolean runtimeAsync);
+
     BuildResult build() throws BuildException;
 }

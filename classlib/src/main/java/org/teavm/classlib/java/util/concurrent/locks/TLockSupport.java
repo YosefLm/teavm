@@ -19,7 +19,6 @@ import java.util.Map;
 import java.util.WeakHashMap;
 import org.teavm.classlib.java.lang.TThread;
 import org.teavm.classlib.java.lang.TThreadInterruptHandler;
-import org.teavm.classlib.java.lang.TThreadSupport;
 import org.teavm.interop.Async;
 import org.teavm.interop.AsyncCallback;
 import org.teavm.interop.Platforms;
@@ -33,33 +32,25 @@ public final class TLockSupport {
     private TLockSupport() {
     }
 
-    @Async
-    public static native void park();
-
-    private static void park(AsyncCallback<Void> callback) {
-        park(null, 0, true, callback);
+    public static void park() {
+        park(null);
     }
 
-    @Async
-    public static native void park(Object blocker);
-
-    private static void park(Object blocker, AsyncCallback<Void> callback) {
-        park(blocker, 0, true, callback);
+    public static void park(Object blocker) {
+        park(blocker, 0, true, TThread.currentThread());
     }
 
-    @Async
-    public static native void parkNanos(long nanos);
-
-    private static void parkNanos(long nanos, AsyncCallback<Void> callback) {
-        park(null, nanos, false, callback);
+    public static void parkNanos(long nanos) {
+        parkNanos(null, nanos);
     }
 
-    @Async
-    public static native void parkNanos(Object blocker, long nanos);
-
-    private static void parkNanos(Object blocker, long nanos, AsyncCallback<Void> callback) {
-        park(blocker, nanos, false, callback);
+    public static void parkNanos(Object blocker, long nanos) {
+        park(blocker, nanos, false, TThread.currentThread());
     }
+
+    // The async callback runs after the native thread has been detached.
+    @Async
+    private static native void park(Object blocker, long nanos, boolean indefinite, TThread thread);
 
     public static void unpark(TThread thread) {
         if (thread == null) {
@@ -91,8 +82,7 @@ public final class TLockSupport {
         }
     }
 
-    private static void park(Object blocker, long nanos, boolean indefinite, AsyncCallback<Void> callback) {
-        TThread thread = TThread.currentThread();
+    private static void park(Object blocker, long nanos, boolean indefinite, TThread thread, AsyncCallback<Void> callback) {
         ParkState state = stateFor(thread);
         ParkHandler handler = null;
         boolean resumeImmediately = false;
@@ -198,13 +188,7 @@ public final class TLockSupport {
                 synchronized (state) {
                     state.resumePending = false;
                 }
-                TThread previousThread = TThread.currentThread();
-                try {
-                    TThreadSupport.setCurrentThread(thread);
-                    callback.complete(null);
-                } finally {
-                    TThreadSupport.setCurrentThread(previousThread);
-                }
+                callback.complete(null);
             });
         }
 

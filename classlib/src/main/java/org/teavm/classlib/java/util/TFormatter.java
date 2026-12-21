@@ -23,6 +23,7 @@ import java.io.OutputStreamWriter;
 import java.io.PrintStream;
 import java.io.UnsupportedEncodingException;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.text.NumberFormat;
@@ -305,6 +306,10 @@ public final class TFormatter implements Closeable, Flushable {
             }
 
             Object arg = args[argumentIndex];
+            if (arg == null) {
+                formatGivenString(upperCase, "null");
+                return;
+            }
             boolean negative;
             if (arg instanceof Double) {
                 negative = (Double) arg < 0;
@@ -327,6 +332,7 @@ public final class TFormatter implements Closeable, Flushable {
             }
             format.setMaximumFractionDigits(precision);
             format.setMinimumFractionDigits(precision);
+            format.setRoundingMode(RoundingMode.HALF_UP);
             format.setGroupingUsed((flags & TFormattableFlags.GROUPING_SEPARATOR) != 0);
             if ((flags & TFormattableFlags.PARENTHESIZED_NEGATIVE) != 0) {
                 format.setNegativePrefix("(");
@@ -443,6 +449,10 @@ public final class TFormatter implements Closeable, Flushable {
 
             String str;
             Object arg = args[argumentIndex];
+            if (arg == null) {
+                formatGivenString(upperCase, "null");
+                return;
+            }
             boolean negative;
             if (arg instanceof Long) {
                 long value = (Long) arg;
@@ -517,6 +527,10 @@ public final class TFormatter implements Closeable, Flushable {
 
             String str;
             Object arg = args[argumentIndex];
+            if (arg == null) {
+                formatGivenString(upperCase, "null");
+                return;
+            }
             if (arg instanceof Long) {
                 str = IntegerUtil.toUnsignedLogRadixString((Long) arg, radixLog2);
             } else if (arg instanceof Integer) {

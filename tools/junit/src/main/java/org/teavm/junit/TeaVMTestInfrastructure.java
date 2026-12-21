@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 import java.util.ServiceLoader;
 import org.teavm.junit.spi.TestPlatformProvider;
 import org.teavm.model.ClassHolderSource;
@@ -27,6 +28,8 @@ import org.teavm.model.PreOptimizingClassHolderSource;
 import org.teavm.model.ReferenceCache;
 import org.teavm.parsing.ClasspathClassHolderSource;
 import org.teavm.parsing.ClasspathResourceProvider;
+import org.teavm.parsing.resource.ResourceProvider;
+import org.teavm.parsing.resource.SPITransformingResourceProvider;
 
 /**
  * Holds the state that's shared between every test-framework front end (JUnit 4/TestNG's
@@ -37,6 +40,9 @@ import org.teavm.parsing.ClasspathResourceProvider;
 final class TeaVMTestInfrastructure {
     static final ReferenceCache referenceCache = new ReferenceCache();
     static final ClassLoader classLoader;
+    // Shared across compilations, since some compiler plugins cache data (e.g. CLDR, Unicode tables)
+    // as long as they get the same resource provider
+    static final ResourceProvider resourceProvider;
     static final ClassHolderSource classSource;
     static final File outputDir;
     static final List<TestPlatformSupport<?>> platforms = new ArrayList<>();
@@ -44,6 +50,7 @@ final class TeaVMTestInfrastructure {
 
     static {
         classLoader = TeaVMTestInfrastructure.class.getClassLoader();
+        resourceProvider = new ClasspathResourceProvider(classLoader);
         classSource = getClassSource(classLoader);
 
         String outputPath = System.getProperty(PropertyNames.PATH_PARAM);
@@ -92,7 +99,8 @@ final class TeaVMTestInfrastructure {
     }
 
     private static ClassHolderSource getClassSource(ClassLoader classLoader) {
-        var resourceProvider = new ClasspathResourceProvider(classLoader);
+        var resourceProvider = SPITransformingResourceProvider.wrap(classLoader, new Properties(),
+                new ClasspathResourceProvider(classLoader));
         return new PreOptimizingClassHolderSource(new ClasspathClassHolderSource(resourceProvider, referenceCache,
                 classLoader));
     }

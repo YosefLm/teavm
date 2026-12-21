@@ -103,6 +103,7 @@ import org.teavm.model.instructions.InvokeInstruction;
 import org.teavm.model.instructions.RaiseInstruction;
 import org.teavm.model.instructions.StringConstantInstruction;
 import org.teavm.model.transformation.BoundCheckInsertion;
+import org.teavm.model.transformation.DivisionCheckInsertion;
 import org.teavm.model.transformation.NullCheckFilter;
 import org.teavm.model.transformation.NullCheckInsertion;
 import org.teavm.model.util.DefaultVariableCategoryProvider;
@@ -121,8 +122,6 @@ import org.teavm.vm.spi.TeaVMHostExtension;
 public class JavaScriptTarget implements TeaVMTarget, TeaVMJavaScriptHost {
     private static final NumberFormat STATS_NUM_FORMAT = new DecimalFormat("#,##0");
     private static final NumberFormat STATS_PERCENT_FORMAT = new DecimalFormat("0.000 %");
-    private static final MethodReference CURRENT_THREAD = new MethodReference(Thread.class,
-            "currentThread", Thread.class);
 
     private TeaVMTargetController controller;
     private boolean obfuscated = true;
@@ -139,6 +138,7 @@ public class JavaScriptTarget implements TeaVMTarget, TeaVMJavaScriptHost {
     private List<MethodContributor> forcedFunctionMethods = new ArrayList<>();
     private boolean strict;
     private BoundCheckInsertion boundCheckInsertion = new BoundCheckInsertion();
+    private DivisionCheckInsertion divisionCheckInsertion = new DivisionCheckInsertion();
     private NullCheckInsertion nullCheckInsertion = new NullCheckInsertion(NullCheckFilter.EMPTY);
     private final Map<String, String> importedModules = new LinkedHashMap<>();
     private JavaScriptTemplateFactory templateFactory;
@@ -292,12 +292,8 @@ public class JavaScriptTarget implements TeaVMTarget, TeaVMJavaScriptHost {
 
         if (strict) {
             BoundCheckInsertion.contributeDependencies(dependencyAnalyzer);
-
-            exceptionCons = dependencyAnalyzer.linkMethod(new MethodReference(
-                    NullPointerException.class, "<init>", void.class));
-            exceptionCons.getVariable(0).propagate(dependencyAnalyzer.getClassType(
-                    NullPointerException.class.getName()));
-            exceptionCons.use();
+            DivisionCheckInsertion.contributeDependencies(dependencyAnalyzer);
+            NullCheckInsertion.contributeDependencies(dependencyAnalyzer);
 
             exceptionCons = dependencyAnalyzer.linkMethod(new MethodReference(
                     ClassCastException.class, "<init>", void.class));
@@ -315,11 +311,7 @@ public class JavaScriptTarget implements TeaVMTarget, TeaVMJavaScriptHost {
         dependencyAnalyzer.addDependencyListener(new AbstractDependencyListener() {
             @Override
             public void methodReached(DependencyAgent agent, MethodDependency method) {
-                if (method.getReference().equals(CURRENT_THREAD)) {
-                    method.use();
-                    agent.linkMethod(new MethodReference(Thread.class, "setCurrentThread", Thread.class, void.class))
-                            .use();
-                } else if (usesStackTrace(method.getReference())) {
+                if (usesStackTrace(method.getReference())) {
                     includeStackTraceMethods(agent);
                 }
             }
@@ -404,6 +396,7 @@ public class JavaScriptTarget implements TeaVMTarget, TeaVMJavaScriptHost {
     public void beforeOptimizations(Program program, MethodReader method) {
         if (strict) {
             boundCheckInsertion.transformProgram(program, method.getReference());
+            divisionCheckInsertion.transformProgram(program, method.getReference());
         }
     }
 
@@ -565,7 +558,7 @@ public class JavaScriptTarget implements TeaVMTarget, TeaVMJavaScriptHost {
             ref = new MethodReference(controller.getEntryPoint(), TeaVM.SHORT_MAIN_METHOD_DESC);
             mainMethod = classes.resolve(ref);
             if (mainMethod != null) {
-                instanceEntryPoint = true;
+                instanceEntryPoint = !mainMethod.hasModifier(ElementModifier.STATIC);
                 hasMainMethod = true;
             }
         }

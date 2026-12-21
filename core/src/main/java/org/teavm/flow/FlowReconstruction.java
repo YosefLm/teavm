@@ -48,7 +48,7 @@ public class FlowReconstruction {
     private int[][] tryExits;
     // For each node: whether it leaves some loop and should be placed inside this loop's range,
     // right after the node that jumps to it
-    private boolean[] insideExits;
+    private int[] insideExits;
     private boolean[] handlers;
     private int[] nodeOrder;
     private int[] nodeIndexes;
@@ -163,11 +163,10 @@ public class FlowReconstruction {
         private void reconstructLoop() {
             var node = nodeOrder[currentIndex];
             var loop = new FlowTreeNode.Loop(program.basicBlockAt(node));
+            var initialTryCatch = currentTryCatch;
             reconstructRange(loop.body, loopEnds[node]);
-            var commonTryCatch = commonTryCatch(localTryCatch, currentTryCatch);
-            closeTryCatches(commonTryCatch, loop.head);
+            openAssumedTryCatches(commonTryCatch(initialTryCatch, currentTryCatch), loop.head);
             target.add(loop);
-            currentTryCatch = commonTryCatch;
         }
 
         private void reconstructBlocks(int index) {
@@ -194,9 +193,22 @@ public class FlowReconstruction {
                 }
                 initialTryCatch = commonTryCatch(initialTryCatch, currentTryCatch);
             }
+            openAssumedTryCatches(initialTryCatch, firstBlock);
+            target.add(block);
+        }
+
+        // Called after reconstructing a loop or block, before adding it to target.
+        //
+        // The body of a loop or block is reconstructed as if try/catches of its first node were already open.
+        // However, nobody opens them before reconstructing the body. Instead, when the body meets a node
+        // not covered by such try/catch, it wraps everything it has produced so far in this try/catch.
+        //
+        // assumedTryCatch is what remains: try/catches that the body never closed, i.e. which cover the whole
+        // loop or block. This method opens them around the loop or block.
+        private void openAssumedTryCatches(TryCatchInfo assumedTryCatch, BasicBlock firstBlock) {
+            currentTryCatch = assumedTryCatch;
             closeTryCatches(commonTryCatch(localTryCatch, currentTryCatch), firstBlock);
             openTryCatches();
-            target.add(block);
         }
 
         private FlowTreeNode.Region getLastRegion() {
@@ -281,38 +293,49 @@ public class FlowReconstruction {
         return result;
     }
 
+    // Returns successors in the order of priority: DFS visits the last one first, so it's placed farthest
+    // from the node.
     private int[] extractOrderedSuccessors(int node) {
-        var successors = cfg.outgoingEdges(node);
+        // Outer targets of the loop are treated as successors of loop head, which are visited before all other
+        // successors, regardless of what the comparator says. This is required for correctness: outer targets
+        // can be jumped to from code before the loop, so they must be placed after the loop's range. If DFS
+        // reached them from the loop's body first, they would be placed inside the range.
+        var outerTargets = loopOuterTargets[node];
+        if (outerTargets == null) {
+            outerTargets = new int[0];
+        }
+
+        var otherSuccessors = new IntArrayList();
+        for (var successor : cfg.outgoingEdges(node)) {
+            if (!hasSuccessor(outerTargets, successor)) {
+                otherSuccessors.add(successor);
+            }
+        }
         // Treat loop follow as a successor of loop head. Being an exit, it's visited before loop nodes,
         // so it's placed after all of them, including exits that we want to keep inside loop's range,
         // even if follow is only reachable through these exits.
         var follow = loopFollows[node];
-        if (follow >= 0 && !hasSuccessor(successors, follow)) {
-            successors = Arrays.copyOf(successors, successors.length + 1);
-            successors[successors.length - 1] = follow;
-        }
-        // Same for outer targets, so that they are placed after the loop. Otherwise, DFS can reach them through
-        // an exit that is kept inside loop's range, while they are also jumped to from code before the loop.
-        var outerTargets = loopOuterTargets[node];
-        if (outerTargets != null) {
-            for (var target : outerTargets) {
-                if (!hasSuccessor(successors, target)) {
-                    successors = Arrays.copyOf(successors, successors.length + 1);
-                    successors[successors.length - 1] = target;
-                }
-            }
+        if (follow >= 0 && !hasSuccessor(outerTargets, follow) && !otherSuccessors.contains(follow)) {
+            otherSuccessors.add(follow);
         }
         // Same for exits of try/catch regions, so that regions are not split by exits. Exits have less common
         // try/catches with header than nodes of the region, so they are visited before these nodes.
         var exits = tryExits[node];
         if (exits != null) {
             for (var exit : exits) {
-                if (!hasSuccessor(successors, exit)) {
-                    successors = Arrays.copyOf(successors, successors.length + 1);
-                    successors[successors.length - 1] = exit;
+                if (!hasSuccessor(outerTargets, exit) && !otherSuccessors.contains(exit)) {
+                    otherSuccessors.add(exit);
                 }
             }
         }
+
+        var result = new IntArrayList(otherSuccessors.size() + outerTargets.length);
+        result.add(sortSuccessors(node, otherSuccessors.toArray()));
+        result.add(sortSuccessors(node, outerTargets.clone()));
+        return result.toArray();
+    }
+
+    private int[] sortSuccessors(int node, int[] successors) {
         if (successors.length > 4) {
             // mergesort sorts in ascending order, while we need successors with highest priority to go first
             return IndirectSort.mergesort(successors, (a, b) -> compareSuccessors(node, b, a));
@@ -343,18 +366,23 @@ public class FlowReconstruction {
     }
 
     // Successors with higher rank are visited later by DFS, so they are placed closer to the node.
+    // Ranks only affect the quality of the produced code, correctness of loop ranges is ensured by visiting
+    // outer targets of loops first, see extractOrderedSuccessors.
     // Exits that should stay inside loop's range get the highest rank, so they are placed right after
     // the jumping node. Other exits get lower rank, so they are placed after the loop. Exception handlers
-    // get the lowest rank, so that normal control flow can fall through after the end of try block.
+    // get lower rank, so that normal control flow can fall through after the end of try block. However,
+    // successors that leave the loop get even lower rank than handlers inside the loop, otherwise
+    // they would be placed between loop nodes and the handler, i.e. inside loop's range.
     private int successorRank(int node, int successor) {
-        if (handlers[successor]) {
-            return -1;
-        }
-        if (insideExits[successor]) {
+        var loop = loopGraph.loopAt(node);
+        if (loop != null && !handlers[successor] && insideExits[successor] == loop.getHead()) {
             return 2;
         }
         var loopDepth = loopDepth(node);
-        return loopDepth > 0 && commonLoopDepth(node, successor) < loopDepth ? 0 : 1;
+        if (loopDepth > 0 && commonLoopDepth(node, successor) < loopDepth) {
+            return handlers[successor] ? -2 : -1;
+        }
+        return handlers[successor] ? 0 : 1;
     }
 
     // For each loop L consider its candidate exits: nodes X outside of L, such that idom(X) is in L
@@ -374,7 +402,8 @@ public class FlowReconstruction {
         var count = program.basicBlockCount();
         loopFollows = new int[count];
         Arrays.fill(loopFollows, -1);
-        insideExits = new boolean[count];
+        insideExits = new int[count];
+        Arrays.fill(insideExits, -1);
 
         // Exception handlers are placed according to try/catch structure, so don't consider them as loop exits
         handlers = new boolean[count];
@@ -440,7 +469,7 @@ public class FlowReconstruction {
             for (var i = 0; i < loopCandidates.size(); ++i) {
                 var candidate = loopCandidates.get(i);
                 if (candidate != follow) {
-                    insideExits[candidate] = true;
+                    insideExits[candidate] = head;
                 }
             }
         }
@@ -448,14 +477,16 @@ public class FlowReconstruction {
 
     // For each loop head H find nodes X not dominated by H, such that some node dominated by H jumps to X.
     // Such X never belongs to the loop of H, and may join with code before the loop, so it must be placed
-    // after the loop's range. Back edges to enclosing loops are not considered, since their targets
-    // dominate H and are already placed before it.
+    // after the loop's range. This includes exception handlers shared by code inside and outside of the loop:
+    // otherwise DFS may reach handler through the loop and place it inside loop's range, so that the block
+    // jumping to the handler from the code before the loop would cross loop's range. Back edges to enclosing
+    // loops are not considered, since their targets dominate H and are already placed before it.
     private void findLoopOuterTargets() {
         var count = program.basicBlockCount();
         var targetLists = new IntArrayList[count];
         for (var node = 0; node < count; ++node) {
             for (var successor : cfg.outgoingEdges(node)) {
-                if (handlers[successor] || domTree.dominates(successor, node)) {
+                if (domTree.dominates(successor, node)) {
                     continue;
                 }
                 for (var dominator = node; dominator >= 0 && !domTree.dominates(dominator, successor);
@@ -628,21 +659,6 @@ public class FlowReconstruction {
         }
         var nodeLoop = loopGraph.loopAt(node);
         return nodeLoop != null && nodeLoop.isChildOf(loop);
-    }
-
-    private int commonTryCatchSize(int a, int b) {
-        var block1 = program.basicBlockAt(a);
-        var block2 = program.basicBlockAt(b);
-        var min = Math.min(block1.getTryCatchBlocks().size(), block2.getTryCatchBlocks().size());
-        for (var i = 0; i < min; ++i) {
-            var tryCatch1 = block1.getTryCatchBlocks().get(i);
-            var tryCatch2 = block2.getTryCatchBlocks().get(i);
-            if (tryCatch1.getHandler() != tryCatch2.getHandler()
-                    || !Objects.equals(tryCatch1.getExceptionType(), tryCatch2.getExceptionType())) {
-                return i;
-            }
-        }
-        return min;
     }
 
     private int loopDepth(int node) {
@@ -836,7 +852,7 @@ public class FlowReconstruction {
     private int extendToTryCatchStart(int position, int targetIndex) {
         var index = position / 2;
         var node = nodeOrder[index];
-        var common = outerCommonTryCatchSize(node, nodeOrder[targetIndex]);
+        var common = commonTryCatchSize(node, nodeOrder[targetIndex]);
         if (program.basicBlockAt(node).getTryCatchBlocks().size() <= common) {
             return position;
         }
@@ -848,7 +864,7 @@ public class FlowReconstruction {
         }
         var start = index;
         var lowerBound = Math.max(loop, 0);
-        while (start > lowerBound && outerCommonTryCatchSize(nodeOrder[start - 1], node) > common) {
+        while (start > lowerBound && commonTryCatchSize(nodeOrder[start - 1], node) > common) {
             --start;
         }
         if (start == index) {
@@ -858,7 +874,7 @@ public class FlowReconstruction {
     }
 
     // Number of common try/catch blocks, counting from the outermost
-    private int outerCommonTryCatchSize(int a, int b) {
+    private int commonTryCatchSize(int a, int b) {
         var tryCatches1 = program.basicBlockAt(a).getTryCatchBlocks();
         var tryCatches2 = program.basicBlockAt(b).getTryCatchBlocks();
         var min = Math.min(tryCatches1.size(), tryCatches2.size());
@@ -874,27 +890,10 @@ public class FlowReconstruction {
     }
 
     private void updateTryCatch(BasicBlock block) {
-        var index = block.getTryCatchBlocks().size();
-        if (currentTryCatch == null) {
-            index = 0;
-        } else if (currentTryCatch.depth > index) {
-            while (currentTryCatch != null && currentTryCatch.depth > index) {
-                currentTryCatch = currentTryCatch.next;
-            }
-        } else {
-            index = currentTryCatch.depth;
-        }
-        while (index > 0) {
-            var tryCatchBlock = block.getTryCatchBlocks().get(block.getTryCatchBlocks().size() - index);
-            if (Objects.equals(tryCatchBlock.getExceptionType(), currentTryCatch.exceptionType)
-                    && tryCatchBlock.getHandler() == currentTryCatch.handler) {
-                break;
-            }
-            currentTryCatch = currentTryCatch.next;
-            --index;
-        }
-        for (var i = index; i < block.getTryCatchBlocks().size(); ++i) {
-            var tryCatchBlock = block.getTryCatchBlocks().get(block.getTryCatchBlocks().size() - i - 1);
+        var tryCatchBlocks = block.getTryCatchBlocks();
+        currentTryCatch = commonTryCatch(currentTryCatch, block);
+        for (var i = currentTryCatch != null ? currentTryCatch.depth : 0; i < tryCatchBlocks.size(); ++i) {
+            var tryCatchBlock = tryCatchBlocks.get(tryCatchBlocks.size() - i - 1);
             currentTryCatch = new TryCatchInfo(tryCatchBlock.getExceptionType(), tryCatchBlock.getHandler(),
                     currentTryCatch, i + 1);
         }
@@ -902,25 +901,20 @@ public class FlowReconstruction {
 
     // Longest suffix of try/catch chain which is also an outer part of the block's try/catches
     private static TryCatchInfo commonTryCatch(TryCatchInfo tryCatch, BasicBlock block) {
-        while (tryCatch != null && !coversBlock(tryCatch, block)) {
+        var tryCatchBlocks = block.getTryCatchBlocks();
+        while (tryCatch != null && tryCatch.depth > tryCatchBlocks.size()) {
             tryCatch = tryCatch.next;
         }
-        return tryCatch;
-    }
-
-    private static boolean coversBlock(TryCatchInfo tryCatch, BasicBlock block) {
-        var tryCatchBlocks = block.getTryCatchBlocks();
+        // Common part ends right before the outermost level where the chain and block's try/catches differ
+        var result = tryCatch;
         for (; tryCatch != null; tryCatch = tryCatch.next) {
-            if (tryCatch.depth > tryCatchBlocks.size()) {
-                return false;
-            }
             var tryCatchBlock = tryCatchBlocks.get(tryCatchBlocks.size() - tryCatch.depth);
             if (tryCatchBlock.getHandler() != tryCatch.handler
                     || !Objects.equals(tryCatchBlock.getExceptionType(), tryCatch.exceptionType)) {
-                return false;
+                result = tryCatch.next;
             }
         }
-        return true;
+        return result;
     }
 
     private static TryCatchInfo commonTryCatch(TryCatchInfo a, TryCatchInfo b) {

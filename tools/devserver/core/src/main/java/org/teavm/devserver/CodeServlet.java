@@ -43,10 +43,12 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Enumeration;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -76,6 +78,7 @@ import org.teavm.model.ReferenceCache;
 import org.teavm.parsing.RenamingClassHolderSource;
 import org.teavm.parsing.resource.ResourceBytecodeClassHolderSource;
 import org.teavm.parsing.resource.ResourceProvider;
+import org.teavm.parsing.resource.SPITransformingResourceProvider;
 import org.teavm.parsing.substitution.DefaultSubstituteClassNameMapping;
 import org.teavm.tooling.EmptyTeaVMToolLog;
 import org.teavm.tooling.TeaVMProblemRenderer;
@@ -124,6 +127,7 @@ public class CodeServlet extends JettyWebSocketServlet {
     private List<String> preservedClasses = new ArrayList<>();
     private JSModuleType jsModuleType;
     private boolean wasmSharedBuffer;
+    private boolean asyncEnabled;
     private boolean wasmModularRuntime;
 
     private Map<String, Supplier<InputStream>> sourceFileCache = new HashMap<>();
@@ -131,6 +135,8 @@ public class CodeServlet extends JettyWebSocketServlet {
     private volatile boolean stopped;
     private FileSystemWatcher watcher;
     private MemoryCachedClassReaderSource classSource;
+    private List<SPITransformingResourceProvider.SubmittedResource> submittedResources = new ArrayList<>();
+    private SPITransformingResourceProvider lastTransformingReader;
     private InMemoryProgramCache programCache;
     private InMemoryMethodNodeCache astCache;
     private int lastReachedClasses;
@@ -274,6 +280,10 @@ public class CodeServlet extends JettyWebSocketServlet {
         return properties;
     }
 
+    public void setAsyncEnabled(boolean asyncEnabled) {
+        this.asyncEnabled = asyncEnabled;
+    }
+
     public void setWasmSharedBuffer(boolean wasmSharedBuffer) {
         this.wasmSharedBuffer = wasmSharedBuffer;
     }
@@ -328,6 +338,8 @@ public class CodeServlet extends JettyWebSocketServlet {
             astCache.invalidate();
             programCache.invalidate();
             classSource.invalidate();
+            submittedResources.clear();
+            lastTransformingReader = null;
             symbolTable.invalidate();
             fileSymbolTable.invalidate();
         }
@@ -963,6 +975,7 @@ public class CodeServlet extends JettyWebSocketServlet {
                 }
 
                 classSource.evict(staleClasses);
+                classSource.evict(evictSubmittedResources(staleClasses));
                 hasJob = !staleClasses.isEmpty();
             }
             log.info("Build process stopped");
@@ -1011,6 +1024,14 @@ public class CodeServlet extends JettyWebSocketServlet {
 
         ClassLoader classLoader = initClassLoader();
         var reader = ResourceProvider.ofClassPath(Stream.of(classPath).map(File::new).collect(Collectors.toList()));
+        var props = new Properties();
+        props.putAll(properties);
+        reader = SPITransformingResourceProvider.wrap(classLoader, props, reader);
+        var transformingReader = reader instanceof SPITransformingResourceProvider spi ? spi : null;
+        if (transformingReader != null) {
+            transformingReader.restoreSubmittedResources(syncSubmittedResources());
+            lastTransformingReader = transformingReader;
+        }
         ResourceBytecodeClassHolderSource rawMapper = new ResourceBytecodeClassHolderSource(reader, referenceCache);
         var classPathMapper = new RenamingClassHolderSource(reader, referenceCache,
                 rawMapper, DefaultSubstituteClassNameMapping.createWithSPI(classLoader));
@@ -1055,6 +1076,7 @@ public class CodeServlet extends JettyWebSocketServlet {
         };
         backend.setup(target, astCache, referenceCache, settings);
         vm.setOptimizationLevel(TeaVMOptimizationLevel.SIMPLE);
+        vm.setAsyncEnabled(asyncEnabled);
         vm.setCacheStatus(classSource);
         vm.addVirtualMethods(m -> true);
         vm.setProgressListener(progressListener);
@@ -1079,6 +1101,40 @@ public class CodeServlet extends JettyWebSocketServlet {
 
         postBuild(vm, startTime);
         reader.close();
+    }
+
+    private List<SPITransformingResourceProvider.SubmittedResource> syncSubmittedResources() {
+        if (lastTransformingReader != null) {
+            submittedResources = new ArrayList<>(lastTransformingReader.getSubmittedResources());
+            lastTransformingReader = null;
+        }
+        return submittedResources;
+    }
+
+    private List<String> evictSubmittedResources(List<String> staleClasses) {
+        syncSubmittedResources();
+        var staleResources = new HashSet<String>();
+        for (var className : staleClasses) {
+            staleResources.add(className.replace('.', '/') + ".class");
+        }
+        var evictedClasses = new ArrayList<String>();
+        var changed = true;
+        while (changed) {
+            changed = false;
+            for (var iter = submittedResources.iterator(); iter.hasNext();) {
+                var resource = iter.next();
+                if (resource.origin() != null && staleResources.contains(resource.origin())) {
+                    iter.remove();
+                    staleResources.add(resource.name());
+                    if (resource.name().endsWith(".class")) {
+                        evictedClasses.add(resource.name().substring(0, resource.name().length() - 6)
+                                .replace('/', '.'));
+                    }
+                    changed = true;
+                }
+            }
+        }
+        return evictedClasses;
     }
 
     private void emptyBuild() {

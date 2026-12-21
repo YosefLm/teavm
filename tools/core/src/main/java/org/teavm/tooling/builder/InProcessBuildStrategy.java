@@ -76,6 +76,8 @@ public class InProcessBuildStrategy implements BuildStrategy {
     private TeaVMToolLog log = new EmptyTeaVMToolLog();
     private boolean shortFileNames;
     private boolean assertionsRemoved;
+    private boolean asyncEnabled;
+    private boolean runtimeAsync = true;
 
     @Override
     public void init() {
@@ -265,6 +267,16 @@ public class InProcessBuildStrategy implements BuildStrategy {
     }
 
     @Override
+    public void setAsyncEnabled(boolean asyncEnabled) {
+        this.asyncEnabled = asyncEnabled;
+    }
+
+    @Override
+    public void setRuntimeAsync(boolean runtimeAsync) {
+        this.runtimeAsync = runtimeAsync;
+    }
+
+    @Override
     public BuildResult build() throws BuildException {
         TeaVMTool tool = new TeaVMTool();
         tool.setProgressListener(progressListener);
@@ -302,6 +314,8 @@ public class InProcessBuildStrategy implements BuildStrategy {
         tool.setHeapDump(heapDump);
         tool.setShortFileNames(shortFileNames);
         tool.setAssertionsRemoved(assertionsRemoved);
+        tool.setAsyncEnabled(asyncEnabled);
+        tool.setRuntimeAsync(runtimeAsync);
 
         tool.getProperties().putAll(properties);
 

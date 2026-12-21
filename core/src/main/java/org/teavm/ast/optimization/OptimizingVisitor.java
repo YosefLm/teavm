@@ -1263,8 +1263,9 @@ class OptimizingVisitor implements StatementVisitor, ExprVisitor {
 
     @Override
     public void visit(WhileStatement statement) {
-        if (statement.getBody().size() == 1 && statement.getBody().get(0) instanceof WhileStatement) {
-            WhileStatement innerLoop = (WhileStatement) statement.getBody().get(0);
+        if (statement.getCondition() == null && statement.getBody().size() == 1
+                && statement.getBody().get(0) instanceof WhileStatement innerLoop
+                && innerLoop.getCondition() == null) {
             BreakToContinueReplacer replacer = new BreakToContinueReplacer(innerLoop, statement);
             replacer.visit(innerLoop.getBody());
             statement.getBody().clear();
@@ -1463,6 +1464,10 @@ class OptimizingVisitor implements StatementVisitor, ExprVisitor {
 
         if (expr instanceof BinaryExpr) {
             BinaryExpr binary = (BinaryExpr) expr;
+            if (binary.getOperation() == BinaryOperation.DIVIDE_CHECKED
+                    || binary.getOperation() == BinaryOperation.MODULO_CHECKED) {
+                return false;
+            }
             return isSideEffectFree(binary.getFirstOperand()) && isSideEffectFree(binary.getSecondOperand());
         }
 
