@@ -116,7 +116,44 @@ public final class ExecutorServiceRepro {
         System.out.println("executor=ok,park=ok");
     }
 
+    private static void startAndAwaitPark(Thread worker, Object blocker) throws InterruptedException {
+        worker.setDaemon(true);
+        worker.start();
+        long start = System.nanoTime();
+        while (LockSupport.getBlocker(worker) != blocker) {
+            check(System.nanoTime() - start < TimeUnit.SECONDS.toNanos(1), "missing blocker for " + worker.getName());
+            Thread.sleep(1);
+        }
+    }
+
+    private static void testReverseUnpark() throws InterruptedException {
+        Object firstBlocker = new Object();
+        Object secondBlocker = new Object();
+        AtomicReferenceArray<Thread> resumed = new AtomicReferenceArray<>(2);
+        Thread first = new Thread(() -> {
+            LockSupport.park(firstBlocker);
+            resumed.set(0, Thread.currentThread());
+        }, "first-parked");
+        Thread second = new Thread(() -> {
+            LockSupport.park(secondBlocker);
+            resumed.set(1, Thread.currentThread());
+        }, "second-parked");
+
+        startAndAwaitPark(first, firstBlocker);
+        startAndAwaitPark(second, secondBlocker);
+        check(LockSupport.getBlocker(first) == firstBlocker, "second park preserves first blocker");
+        LockSupport.unpark(second);
+        second.join(1000);
+        check(resumed.get(1) == second, "second worker resumes on its own thread");
+        check(resumed.get(0) == null && LockSupport.getBlocker(first) == firstBlocker, "first worker stays parked");
+        LockSupport.unpark(first);
+        first.join(1000);
+        check(resumed.get(0) == first, "first worker resumes on its own thread");
+    }
+
     private static void testLockSupport() throws Exception {
+        testReverseUnpark();
+
         Object blocker = ExecutorServiceRepro.class;
         AtomicInteger resumed = new AtomicInteger();
         Thread worker = new Thread(() -> {
