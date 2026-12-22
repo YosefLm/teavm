@@ -56,6 +56,10 @@ public class ReflectionTransformer implements ClassHolderTransformer {
             boolean.class, ClassLoader.class, Class.class);
     private static final MethodReference forNameShortMethod = new MethodReference(Class.class, "forName",
             String.class, Class.class);
+    private static final MethodReference loadClassMethod = new MethodReference(ClassLoader.class, "loadClass",
+            String.class, Class.class);
+    private static final MethodReference systemLoaderMethod = new MethodReference(ClassLoader.class,
+            "getSystemClassLoader", ClassLoader.class);
     private static final MethodReference newRefUpdaterMethod = new MethodReference(AtomicReferenceFieldUpdater.class,
             "newUpdater", Class.class, Class.class, String.class, AtomicReferenceFieldUpdater.class);
     private static final MethodReference newIntUpdaterMethod = new MethodReference(AtomicIntegerFieldUpdater.class,
@@ -94,6 +98,8 @@ public class ReflectionTransformer implements ClassHolderTransformer {
                 var method = invoke.getMethod();
                 if (method.equals(forNameMethod) || method.equals(forNameShortMethod)) {
                     transformForName(program, invoke, context);
+                } else if (method.equals(loadClassMethod)) {
+                    transformLoadClass(program, invoke, context);
                 } else if (method.equals(newRefUpdaterMethod)) {
                     transformRefUpdater(program, invoke, context);
                 } else if (method.equals(newIntUpdaterMethod)) {
@@ -172,6 +178,34 @@ public class ReflectionTransformer implements ClassHolderTransformer {
             nameRepresentatives = null;
             stringConstantsByClasses = null;
             classConstantsByClasses = null;
+        }
+    }
+
+    private void transformLoadClass(Program program, InvokeInstruction invoke, ClassHolderTransformerContext context) {
+        prepare(program);
+        var name = stringConstantsByClasses[varSet.find(invoke.getArguments().get(0).getIndex())];
+        if (name == null || !filterClassName(name)) {
+            return;
+        }
+        // Preserve virtual dispatch for custom loaders, including loaders that reject known names.
+        var loader = varSet.find(invoke.getInstance().getIndex());
+        for (var block : program.getBasicBlocks()) {
+            for (var instruction : block) {
+                if (instruction instanceof InvokeInstruction call && call.getMethod().equals(systemLoaderMethod)
+                        && call.getReceiver() != null && varSet.find(call.getReceiver().getIndex()) == loader) {
+                    if (context.getHierarchy().getClassSource().get(name) == null) {
+                        return;
+                    }
+                    // Unlike Class.forName(String), loading a class must not initialize it.
+                    var constant = new ClassConstantInstruction();
+                    constant.setConstant(ValueType.object(name));
+                    var result = invoke.getReceiver();
+                    constant.setReceiver(result != null ? result : program.createVariable());
+                    constant.setLocation(invoke.getLocation());
+                    invoke.replace(constant);
+                    return;
+                }
+            }
         }
     }
 

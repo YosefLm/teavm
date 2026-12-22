@@ -18,6 +18,7 @@ package org.teavm.classlib.java.lang;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -29,6 +30,24 @@ import org.teavm.junit.TeaVMTest;
 @TeaVMTest
 @EachTestCompiledSeparately
 public class ClassLoaderTest {
+    @Test
+    public void loadsConstantClassName() throws ClassNotFoundException {
+        var loader = ClassLoader.getSystemClassLoader();
+        assertEquals(String.class, loader.loadClass("java.lang.String"));
+        assertThrows(ClassNotFoundException.class, () -> loader.loadClass("missing.example.NoSuchClass"));
+    }
+
+    @Test
+    public void respectsCustomClassLoader() {
+        ClassLoader loader = new ClassLoader() {
+            @Override
+            public Class<?> loadClass(String name) throws ClassNotFoundException {
+                throw new ClassNotFoundException(name);
+            }
+        };
+        assertThrows(ClassNotFoundException.class, () -> loader.loadClass("java.lang.String"));
+    }
+
     @Test
     public void loadsResources() {
         assertEquals("q", loadResource("1"));
