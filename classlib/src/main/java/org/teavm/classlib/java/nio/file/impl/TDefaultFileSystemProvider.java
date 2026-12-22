@@ -45,6 +45,7 @@ import org.teavm.classlib.java.nio.file.TPath;
 import org.teavm.classlib.java.nio.file.TStandardCopyOption;
 import org.teavm.classlib.java.nio.file.TStandardOpenOption;
 import org.teavm.classlib.java.nio.file.attribute.TBasicFileAttributes;
+import org.teavm.classlib.java.nio.file.attribute.TDosFileAttributes;
 import org.teavm.classlib.java.nio.file.attribute.TFileAttribute;
 import org.teavm.classlib.java.nio.file.attribute.TFileTime;
 import org.teavm.classlib.java.nio.file.spi.TFileSystemProvider;
@@ -414,16 +415,18 @@ public class TDefaultFileSystemProvider extends TFileSystemProvider {
     @Override
     public <A extends TBasicFileAttributes> A readAttributes(TPath path, Class<A> type, TLinkOption... options) throws
             IOException {
-        if (type != TBasicFileAttributes.class) {
+        if (type != TBasicFileAttributes.class && type != TDosFileAttributes.class) {
             throw new UnsupportedOperationException();
         }
         var defaultPath = (TDefaultPath) path;
+        if (type == TDosFileAttributes.class) {
+            defaultPath = defaultPath.toAbsolutePath().normalize();
+        }
         var vfile = defaultPath.getFileSystem().vfs.getFile(defaultPath.pathString);
         if (vfile == null || !vfile.exists()) {
             throw new NoSuchFileException(defaultPath.pathString);
         }
-        //noinspection unchecked
-        return (A) new TBasicFileAttributes() {
+        class BasicAttributes implements TBasicFileAttributes {
             @Override
             public long size() {
                 return vfile.length();
@@ -468,6 +471,31 @@ public class TDefaultFileSystemProvider extends TFileSystemProvider {
             public TFileTime creationTime() {
                 return TFileTime.fromMillis(vfile.lastModified());
             }
-        };
+        }
+
+        // The virtual filesystem tracks writability but has no DOS metadata flags.
+        class DosAttributes extends BasicAttributes implements TDosFileAttributes {
+            @Override
+            public boolean isReadOnly() {
+                return !vfile.canWrite();
+            }
+
+            @Override
+            public boolean isHidden() {
+                return false;
+            }
+
+            @Override
+            public boolean isSystem() {
+                return false;
+            }
+
+            @Override
+            public boolean isArchive() {
+                return false;
+            }
+        }
+        //noinspection unchecked
+        return (A) (type == TDosFileAttributes.class ? new DosAttributes() : new BasicAttributes());
     }
 }

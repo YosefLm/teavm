@@ -39,15 +39,37 @@ import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.DosFileAttributes;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.teavm.junit.OnlyPlatform;
+import org.teavm.junit.SkipJVM;
 import org.teavm.junit.TeaVMTest;
+import org.teavm.junit.TestPlatform;
 
 @TeaVMTest
 public class FilesTest {
+    @Test
+    @SkipJVM
+    @OnlyPlatform(TestPlatform.JAVASCRIPT)
+    public void dosReadOnlyAttributes() throws IOException {
+        assertTrue(Files.readAttributes(Path.of("."), DosFileAttributes.class).isDirectory());
+        var file = new File("test-dos-attributes");
+        assertTrue(file.createNewFile());
+        try {
+            var path = Path.of(file.getPath());
+            assertFalse(Files.readAttributes(path, DosFileAttributes.class).isReadOnly());
+            assertTrue(file.setReadOnly());
+            assertTrue(Files.readAttributes(path, DosFileAttributes.class).isReadOnly());
+        } finally {
+            file.setWritable(true);
+            file.delete();
+        }
+    }
+
     @Test
     public void inputStream() throws IOException {
         var file = new File("test-file");
