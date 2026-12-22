@@ -82,7 +82,8 @@ public final class TLockSupport {
         }
     }
 
-    private static void park(Object blocker, long nanos, boolean indefinite, TThread thread, AsyncCallback<Void> callback) {
+    private static void park(Object blocker, long nanos, boolean indefinite, TThread thread,
+            AsyncCallback<Void> callback) {
         ParkState state = stateFor(thread);
         ParkHandler handler = null;
         boolean resumeImmediately = false;
