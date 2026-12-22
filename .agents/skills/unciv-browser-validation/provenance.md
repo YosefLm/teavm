@@ -4,6 +4,15 @@
 
 **Keep all 56 files on the evidence available.** The review found no confirmed incompatible copying and no demonstrated license requirement to replace any of the 15 implementations with alternatives below. Historical origins remain incomplete. A keep recommendation is provisional and does not certify distribution rights.
 
+## Follow-up fixes
+
+These two changes extend the 56-file baseline above. Both reuse existing Apache-2.0 TeaVM code in the same files. The edits retain their license headers. Neither adds an external implementation or dependency.
+
+| Fix | Source and change | Regression evidence | Decision |
+|---|---|---|---|
+| [08 - System class loader](https://github.com/YosefLm/teavm/commit/7394c89df0f3fbb99ac57c029e05b51adf94a44f) | Adapt [TeaVM reflection analysis](https://github.com/konsoletyper/teavm/blob/fc0abd2ce732dc7e1b1cd3753e97915c0ebe66ae/classlib/src/main/java/org/teavm/classlib/impl/reflection/ReflectionTransformer.java) to known literal names on the system loader. Dynamic lookup remains separate. | [Case 08](assets/teavm-blockers/08-classloader-load-class/case.md) and ClassLoaderTest | Keep under Apache-2.0 |
+| [13 - DOS attribute reads](https://github.com/YosefLm/teavm/commit/0d178940eebf5f08a83bddba0f28091cabf183c3) | Extend [TeaVM basic file attributes](https://github.com/konsoletyper/teavm/blob/fc0abd2ce732dc7e1b1cd3753e97915c0ebe66ae/classlib/src/main/java/org/teavm/classlib/java/nio/file/impl/TDefaultFileSystemProvider.java) with the existing virtual file writability check. | [Case 13](assets/teavm-blockers/13-dos-file-attributes/case.md) and FilesTest | Keep under Apache-2.0 |
+
 ## Reading the decision
 
 The decision concerns compatibility with the fork's [Apache-2.0 license](https://www.apache.org/licenses/LICENSE-2.0). Independent implementations need no replacement source. For third-party code, check the applicable terms and preserve required license text, attribution, change notices and relevant NOTICE contents. Resolve concrete notice gaps directly. Revisit the affected portion if evidence of incompatible terms emerges.
