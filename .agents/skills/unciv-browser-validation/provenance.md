@@ -2,7 +2,33 @@
 
 [Stock fc0abd2ce](https://github.com/konsoletyper/teavm/tree/fc0abd2ce732dc7e1b1cd3753e97915c0ebe66ae) compared with [fork ec9d39bd4](https://github.com/YosefLm/teavm/tree/ec9d39bd423da12314eb26493d5b9c901b98b2d7). Scope covers the 56 production files changed under classlib, core and JSO APIs. See the [browser results](assets/teavm-blockers/README.md) for runtime behavior.
 
-**Keep all 56 files on the evidence available.** The review found no confirmed incompatible copying and no demonstrated license requirement to replace any of the 15 implementations with alternatives below. Historical origins remain incomplete. A keep recommendation is provisional and does not certify distribution rights.
+**Historical license review of the 56-file baseline.** The review found no confirmed incompatible copying and no demonstrated license requirement to replace any of the 15 implementations with alternatives below. Historical origins remain incomplete. A keep recommendation is provisional and does not certify distribution rights.
+
+## Embedded system resources
+
+TSystemClassLoader reuses the existing Apache-2.0 TClassLoader stream decoder on JavaScript. C and Wasm use their base implementation. Both retain their original license notices. No external code was added.
+
+## Executor removal
+
+The reduced Unciv build drops these 15 files for technical reasons. The historical license review below still describes the original sources. The license review's group of 15 candidates and this deletion list have different membership.
+
+| Removed source at the previous revision | Current status |
+|---|---|
+| [TAbstractExecutorService.java](https://github.com/YosefLm/teavm/blob/d9a91641b/classlib/src/main/java/org/teavm/classlib/java/util/concurrent/TAbstractExecutorService.java) | Removed in 0e21a3f26 |
+| [TDelayed.java](https://github.com/YosefLm/teavm/blob/d9a91641b/classlib/src/main/java/org/teavm/classlib/java/util/concurrent/TDelayed.java) | Removed in 0e21a3f26 |
+| [TDelayedWorkQueue.java](https://github.com/YosefLm/teavm/blob/d9a91641b/classlib/src/main/java/org/teavm/classlib/java/util/concurrent/TDelayedWorkQueue.java) | Removed in 0e21a3f26 |
+| [TExecutorService.java](https://github.com/YosefLm/teavm/blob/d9a91641b/classlib/src/main/java/org/teavm/classlib/java/util/concurrent/TExecutorService.java) | Removed in 0e21a3f26 |
+| [TExecutors.java](https://github.com/YosefLm/teavm/blob/d9a91641b/classlib/src/main/java/org/teavm/classlib/java/util/concurrent/TExecutors.java) | Removed in 0e21a3f26 |
+| [TFuture.java](https://github.com/YosefLm/teavm/blob/d9a91641b/classlib/src/main/java/org/teavm/classlib/java/util/concurrent/TFuture.java) | Removed in 0e21a3f26 |
+| [TFutureTask.java](https://github.com/YosefLm/teavm/blob/d9a91641b/classlib/src/main/java/org/teavm/classlib/java/util/concurrent/TFutureTask.java) | Removed in 0e21a3f26 |
+| [TRejectedExecutionHandler.java](https://github.com/YosefLm/teavm/blob/d9a91641b/classlib/src/main/java/org/teavm/classlib/java/util/concurrent/TRejectedExecutionHandler.java) | Removed in 0e21a3f26 |
+| [TRunnableScheduledFuture.java](https://github.com/YosefLm/teavm/blob/d9a91641b/classlib/src/main/java/org/teavm/classlib/java/util/concurrent/TRunnableScheduledFuture.java) | Removed in 0e21a3f26 |
+| [TScheduledExecutorService.java](https://github.com/YosefLm/teavm/blob/d9a91641b/classlib/src/main/java/org/teavm/classlib/java/util/concurrent/TScheduledExecutorService.java) | Removed in 0e21a3f26 |
+| [TScheduledFuture.java](https://github.com/YosefLm/teavm/blob/d9a91641b/classlib/src/main/java/org/teavm/classlib/java/util/concurrent/TScheduledFuture.java) | Removed in 0e21a3f26 |
+| [TScheduledThreadPoolExecutor.java](https://github.com/YosefLm/teavm/blob/d9a91641b/classlib/src/main/java/org/teavm/classlib/java/util/concurrent/TScheduledThreadPoolExecutor.java) | Removed in 0e21a3f26 |
+| [TThreadFactory.java](https://github.com/YosefLm/teavm/blob/d9a91641b/classlib/src/main/java/org/teavm/classlib/java/util/concurrent/TThreadFactory.java) | Removed in 0e21a3f26 |
+| [TThreadPoolExecutor.java](https://github.com/YosefLm/teavm/blob/d9a91641b/classlib/src/main/java/org/teavm/classlib/java/util/concurrent/TThreadPoolExecutor.java) | Removed in 0e21a3f26 |
+| [TTimeoutException.java](https://github.com/YosefLm/teavm/blob/d9a91641b/classlib/src/main/java/org/teavm/classlib/java/util/concurrent/TTimeoutException.java) | Removed in 0e21a3f26 |
 
 ## Follow-up fixes
 

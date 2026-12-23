@@ -6,11 +6,7 @@ A one-shot scheduled callable completes and publishes its result through a sched
 
 ## Relevance
 
-The JVM coroutine adapter used by `core/src/com/unciv/utils/Concurrency.kt` checks for scheduled executors when configuring cancellation and delays.
-
-## Caveats
-
-Unciv creates cached pools. This tests a type referenced by the adapter without requiring precise timer resolution.
+The JVM coroutine adapter checks this scheduled pool type. The web dispatcher no longer constructs the JVM adapter. This API is absent on the reduced branch. The previous fork passed this probe.
 
 ## Validation snapshot
 
@@ -18,9 +14,10 @@ Tested against the [pinned toolchains](../README.md#reproduction) in this report
 
 | Probe | JVM | Stock JS (Node) | Fork JS (Node) | Stock Chrome | Fork Chrome |
 |---|---|---|---|---|---|
-| [Case19.java](Case19.java) | Pass | Missing API | Pass | Compile blocked | Pass |
+| [Case19.java](Case19.java) | Pass | Missing API | Missing API | Compile blocked | Compile blocked |
 
 - **Stock 19**  `Class java.util.concurrent.ScheduledThreadPoolExecutor was not found`
+- **Fork 19**  `Class java.util.concurrent.ScheduledThreadPoolExecutor was not found`
 
 Headless Chrome 159 runs each compiled case in a fresh page. Compile blocked means TeaVM emitted no runnable JavaScript.
 
