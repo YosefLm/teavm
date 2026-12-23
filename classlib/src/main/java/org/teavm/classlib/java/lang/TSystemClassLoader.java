@@ -15,7 +15,12 @@
  */
 package org.teavm.classlib.java.lang;
 
+import java.io.InputStream;
+
 class TSystemClassLoader extends TClassLoader {
-    TSystemClassLoader() {
+    @Override
+    public InputStream getResourceAsStream(String name) {
+        // Embedded resources are synchronous. Going through URL.openStream also pulls in async HTTP.
+        return embeddedResourceAsStream(name);
     }
 }

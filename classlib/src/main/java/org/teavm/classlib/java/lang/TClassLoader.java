@@ -69,6 +69,10 @@ public abstract class TClassLoader extends TObject {
                 return null;
             }
         }
+        return embeddedResourceAsStream(name);
+    }
+
+    static InputStream embeddedResourceAsStream(String name) {
         if (resources == null) {
             resources = supplyResources();
         }
