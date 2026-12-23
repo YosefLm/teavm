@@ -4,6 +4,12 @@
 
 **Keep all 56 files on the evidence available.** The review found no confirmed incompatible copying and no demonstrated license requirement to replace any of the 15 implementations with alternatives below. Historical origins remain incomplete. A keep recommendation is provisional and does not certify distribution rights.
 
+## Cached pool cleanup
+
+| Change | Existing source | Regression evidence | Decision |
+|---|---|---|---|
+| CachedThreadPool in TExecutors.java | Inherits three submit overloads from the existing Apache-2.0 TAbstractExecutorService in this fork. No new external source. | [Case 17](assets/teavm-blockers/17-executor-service/case.md) | Remove duplicate methods. Keep the license header and both classes. |
+
 ## Follow-up fixes
 
 These two changes extend the 56-file baseline above. Both reuse existing Apache-2.0 TeaVM code in the same files. The edits retain their license headers. Neither adds an external implementation or dependency.

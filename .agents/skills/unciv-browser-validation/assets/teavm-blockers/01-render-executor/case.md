@@ -6,7 +6,7 @@ Two tasks finish in submission order on one worker. The first sleeps and resumes
 
 ## Relevance
 
-The gdx-teavm WebWindow queues callbacks on a worker so a frame can suspend during font initialization. This models the ordering requirement without rendering graphics.
+This checks the former render executor contract. The current gdx-teavm backend uses a suspendable worker. This probe still checks ordering independently of graphics.
 
 ## Validation snapshot
 

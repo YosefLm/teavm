@@ -8,9 +8,23 @@ Each numbered directory contains a case description, expected behavior, rerun co
 
 The reports show the first missing API per probe. Additional diagnostics are in the compile logs. The JavaScript tests run under Node and headless Chrome on localhost. Each page must print its exact pass marker and finish without an error within ten seconds. Cases 45-47 run only in JUnit. They do not cover WebGL rendering, game state or end-to-end browser storage. A class lookup can also depend on the compiler's reflection configuration. No TeaVM or game code is patched by the harness.
 
+## What could we remove?
+
+| Change | Decision | Evidence |
+|---|---|---|
+| Three cached pool submit methods | Removed | The cached pool inherits all three from TAbstractExecutorService. [Case 17](17-executor-service/case.md) checks results, null tasks and shutdown. |
+| Removing the 15 executor files together | Reverted | Unciv failed at :web:generateJavaScript. The fallback in Dispatchers.createThreadpoolDispatcher implements java.util.concurrent.ThreadFactory, which was missing. This proves the whole deletion fails. It does not establish that every file is required by the game. |
+| ThreadPoolExecutor and ScheduledThreadPoolExecutor | Kept | [01](01-render-executor/case.md) and [19](19-scheduled-thread-pool/case.md) construct the pools. Kotlin coroutines also reference the scheduled type. The web backend now uses a suspendable render worker. |
+| Future, FutureTask, scheduling and timeout support | Kept | Cases 17–19 exercise these APIs and their dependencies. |
+| DigestException | Kept | The fork's repro-sha1 checks output buffer errors. The game's SHA-1 probe alone misses this path. |
+
+All 49 rows kept their previous outcomes against fork 4a47ba895 in this run. The updated case 17 covers all three overloads. The game build passed four web unit tests. The generated JavaScript names AbstractExecutorService as the parent of Executors$CachedThreadPool.
+
+The deletion trial started at 4a47ba895. It removed the added concurrent classes whose names contain Executor or Future plus TDelayed, TDelayedWorkQueue, TRejectedExecutionHandler, TThreadFactory and TTimeoutException. It kept TRejectedExecutionException and stock TExecutor. Reproduce with the game revision below and the same local override in an isolated checkout.
+
 ## Browser integration run
 
-The [Unciv checkout](https://github.com/YosefLm/unciv-web/tree/7a390c007c57127959312acbf6bc5f7c7be5436b) built with [TeaVM 0d178940e](https://github.com/YosefLm/teavm/commit/0d178940eebf5f08a83bddba0f28091cabf183c3) via the local source override. Chrome 159 passed the HTTP and standalone font contracts. The game accepted a valid custom font, fell back for malformed bytes, reached the world screen via Quickstart, and displayed Windowed mode before and after refresh. This run leaves the production archive pin unchanged.
+The [Unciv checkout](https://github.com/yairm210/Unciv/tree/025e3c0b2cea6d048ce860bff33de16725893e9c) built with [TeaVM a9aa80f4e](https://github.com/YosefLm/teavm/commit/a9aa80f4e6cb7c2edcb11cf97e33c6de8e679ad9) using the local source override `gradle -Pweb -PteavmPath=C:/gits/teavm-minimal :web:test :web:preparePages` and gdx-teavm c13aa5c3. The standalone matrix uses Unciv f8ad846c. After refresh, Windowed stayed selected but the left edge of some labels was clipped. The cause is unverified. Chrome 159 passed the HTTP and standalone font contracts. The game accepted a valid custom font, fell back for malformed bytes, reached the world screen via Quickstart, and displayed Windowed mode before and after refresh. This run leaves the production archive pin unchanged.
 
 ## Reproduction
 
@@ -19,7 +33,7 @@ Use Python 3.10+, JDK 21, Gradle 9.6.1 and Node 26 with Web Crypto. The original
 | Target | Sibling checkout | Source |
 |---|---|---|
 | Stock | `../teavm-vanilla` | [fc0abd2ce732dc7e1b1cd3753e97915c0ebe66ae](https://github.com/konsoletyper/teavm/commit/fc0abd2ce732dc7e1b1cd3753e97915c0ebe66ae) |
-| Fork | `../teavm-unciv` | [0d178940eebf5f08a83bddba0f28091cabf183c3](https://github.com/YosefLm/teavm/commit/0d178940eebf5f08a83bddba0f28091cabf183c3) |
+| Fork | `../teavm-unciv` | [a9aa80f4e6cb7c2edcb11cf97e33c6de8e679ad9](https://github.com/YosefLm/teavm/commit/a9aa80f4e6cb7c2edcb11cf97e33c6de8e679ad9) |
 
 ```powershell
 # With the two source checkouts above and gradle on PATH

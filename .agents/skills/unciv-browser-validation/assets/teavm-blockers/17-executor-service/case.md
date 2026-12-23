@@ -2,11 +2,11 @@
 
 ## Expected behavior
 
-A submitted callable returns its value even after shutdown begins. The pool then terminates.
+All three submit overloads reject null tasks. After orderly shutdown the callable returns 42, both runnables have run and their futures return null and the supplied value respectively. The pool terminates.
 
 ## Relevance
 
-`core/src/com/unciv/utils/Concurrency.kt` keeps executor services alive for dispatch and shuts them down on disposal.
+The cached pool inherits submit from TAbstractExecutorService. This probe checks the shared implementation independently of the web dispatcher.
 
 ## Caveats
 

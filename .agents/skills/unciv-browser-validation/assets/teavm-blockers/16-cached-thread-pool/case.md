@@ -6,7 +6,7 @@ The pool uses the supplied factory and finishes accepted work on its named worke
 
 ## Relevance
 
-`core/src/com/unciv/utils/Concurrency.kt` creates cached pools with custom factories for both coroutine dispatchers.
+The web launcher selects browser scheduling. The compiler still sees the desktop fallback and its ThreadFactory in Concurrency.kt.
 
 ## Caveats
 
