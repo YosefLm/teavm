@@ -4,6 +4,10 @@
 
 **Historical license review of the 56-file baseline.** The review found no confirmed incompatible copying and no demonstrated license requirement to replace any of the 15 implementations with alternatives below. Historical origins remain incomplete. A keep recommendation is provisional and does not certify distribution rights.
 
+## Embedded system resources
+
+TSystemClassLoader reuses the existing Apache-2.0 TClassLoader stream decoder on JavaScript. C and Wasm use their base implementation. Both retain their original license notices. No external code was added.
+
 ## Executor removal
 
 The reduced Unciv build drops these 15 files for technical reasons. The historical license review below still describes the original sources. The license review's group of 15 candidates and this deletion list have different membership.

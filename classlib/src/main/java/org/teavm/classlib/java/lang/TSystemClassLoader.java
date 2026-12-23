@@ -16,10 +16,15 @@
 package org.teavm.classlib.java.lang;
 
 import java.io.InputStream;
+import org.teavm.classlib.PlatformDetector;
 
 class TSystemClassLoader extends TClassLoader {
     @Override
     public InputStream getResourceAsStream(String name) {
+        // C and Wasm replace the base method with their own resource readers.
+        if (!PlatformDetector.isJavaScript()) {
+            return super.getResourceAsStream(name);
+        }
         // Embedded resources are synchronous. Going through URL.openStream also pulls in async HTTP.
         return embeddedResourceAsStream(name);
     }

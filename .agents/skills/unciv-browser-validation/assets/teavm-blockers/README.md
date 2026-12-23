@@ -12,6 +12,8 @@ The reports show the first missing API per probe. Additional diagnostics are in 
 
 [Unciv acb0b447](https://github.com/YosefLm/unciv-web/commit/acb0b44744d1570895a1fe35b9c5f3319dbc4ed2) selects the event loop with TeaVM's platform marker. Without that check, compiling against the reduced library failed because the desktop fallback referenced ThreadFactory. Desktop and Android still use JVM pools.
 
+The comparison below records the initial removal at 0e21a3f26. The follow-up in [TeaVM #1](https://github.com/YosefLm/teavm/pull/1) also changes TSystemClassLoader to keep embedded reads synchronous on JavaScript and preserve C and Wasm resource handling. This brings the production file count to 44. Cases 17 and 18 now also cover the former executor unit tests. The same five probes still depend on removed APIs.
+
 | Check | [Before removal](https://github.com/YosefLm/teavm/tree/d9a91641b/.agents/skills/unciv-browser-validation/assets/teavm-blockers) | [Reduced fork](https://github.com/YosefLm/teavm/commit/0e21a3f265deefc02ed4d10230ffbe9237acbdb2) |
 |---|---|---|
 | Production files differing from stock in classlib, core and JSO APIs | 58 | 43 |
