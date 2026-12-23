@@ -18,7 +18,6 @@ package org.teavm.classlib.java.util.concurrent;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
-import org.teavm.classlib.java.lang.TObject;
 import org.teavm.classlib.java.lang.TRunnable;
 import org.teavm.classlib.java.lang.TThread;
 
@@ -53,7 +52,7 @@ public final class TExecutors {
         return new TScheduledThreadPoolExecutor(1, threadFactory);
     }
 
-    private static final class CachedThreadPool implements TExecutorService {
+    private static final class CachedThreadPool extends TAbstractExecutorService {
         private static final long KEEP_ALIVE_MILLIS = 60_000;
         private final TThreadFactory threadFactory;
         private final ArrayDeque<TRunnable> tasks = new ArrayDeque<>();
@@ -155,31 +154,6 @@ public final class TExecutors {
                 }
                 return true;
             }
-        }
-
-        @Override
-        public TFuture<TObject> submit(TRunnable task) {
-            return submit(task, null);
-        }
-
-        @Override
-        public <V extends TObject> TFuture<V> submit(TRunnable task, V result) {
-            if (task == null) {
-                throw new NullPointerException("task");
-            }
-            TFutureTask<V> future = new TFutureTask<>(() -> {
-                task.run();
-                return result;
-            });
-            execute(future);
-            return future;
-        }
-
-        @Override
-        public <V extends TObject> TFuture<V> submit(TCallable<V> task) {
-            TFutureTask<V> future = new TFutureTask<>(task);
-            execute(future);
-            return future;
         }
 
         private void workerExited(TThread worker) {
