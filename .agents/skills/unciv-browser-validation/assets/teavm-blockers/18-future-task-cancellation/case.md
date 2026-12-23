@@ -2,7 +2,7 @@
 
 ## Expected behavior
 
-Cancelling before execution prevents the callable from running, marks the task done and makes retrieval throw `CancellationException`.
+Cancelling before execution prevents the callable from running, marks the task done and makes retrieval throw `CancellationException`. A negative timeout returns an already completed result immediately and throws TimeoutException for unfinished work.
 
 ## Relevance
 

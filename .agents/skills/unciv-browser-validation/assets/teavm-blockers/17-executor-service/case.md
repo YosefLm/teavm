@@ -2,7 +2,7 @@
 
 ## Expected behavior
 
-All three submit overloads reject null tasks. After orderly shutdown the callable returns 42, both runnables have run and their futures return null and the supplied value respectively. The pool terminates.
+All three submit overloads reject null tasks. After orderly shutdown the callable returns 42, both runnables have run and their futures return null and the supplied value respectively. The pool terminates. The callable must run on the thread created by the supplied factory.
 
 ## Relevance
 
