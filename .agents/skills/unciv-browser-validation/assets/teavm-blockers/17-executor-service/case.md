@@ -6,11 +6,7 @@ All three submit overloads reject null tasks. After orderly shutdown the callabl
 
 ## Relevance
 
-The cached pool inherits submit from TAbstractExecutorService. This probe checks the shared implementation independently of the web dispatcher.
-
-## Caveats
-
-The cached pool supplies a concrete service. The callable makes task completion observable independently of Kotlin.
+This tests submit and shutdown on the cached pool formerly included in the fork. The game now submits browser jobs through WebEventLoop. This API is absent on the reduced branch. The previous fork passed this probe.
 
 ## Validation snapshot
 
@@ -18,9 +14,10 @@ Tested against the [pinned toolchains](../README.md#reproduction) in this report
 
 | Probe | JVM | Stock JS (Node) | Fork JS (Node) | Stock Chrome | Fork Chrome |
 |---|---|---|---|---|---|
-| [Case17.java](Case17.java) | Pass | Missing API | Pass | Compile blocked | Pass |
+| [Case17.java](Case17.java) | Pass | Missing API | Missing API | Compile blocked | Compile blocked |
 
 - **Stock 17**  `Class java.util.concurrent.Executors was not found`
+- **Fork 17**  `Class java.util.concurrent.Executors was not found`
 
 Headless Chrome 159 runs each compiled case in a fresh page. Compile blocked means TeaVM emitted no runnable JavaScript.
 

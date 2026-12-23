@@ -8,23 +8,25 @@ Each numbered directory contains a case description, expected behavior, rerun co
 
 The reports show the first missing API per probe. Additional diagnostics are in the compile logs. The JavaScript tests run under Node and headless Chrome on localhost. Each page must print its exact pass marker and finish without an error within ten seconds. Cases 45-47 run only in JUnit. They do not cover WebGL rendering, game state or end-to-end browser storage. A class lookup can also depend on the compiler's reflection configuration. No TeaVM or game code is patched by the harness.
 
-## What could we remove?
+## Removing the browser dependency on Java executors
 
-| Change | Decision | Evidence |
+[Unciv acb0b447](https://github.com/YosefLm/unciv-web/commit/acb0b44744d1570895a1fe35b9c5f3319dbc4ed2) selects the event loop with TeaVM's platform marker. Without that check, compiling against the reduced library failed because the desktop fallback referenced ThreadFactory. Desktop and Android still use JVM pools.
+
+| Check | [Before removal](https://github.com/YosefLm/teavm/tree/d9a91641b/.agents/skills/unciv-browser-validation/assets/teavm-blockers) | [Reduced fork](https://github.com/YosefLm/teavm/commit/0e21a3f265deefc02ed4d10230ffbe9237acbdb2) |
 |---|---|---|
-| Three cached pool submit methods | Removed | The cached pool inherits all three from TAbstractExecutorService. [Case 17](17-executor-service/case.md) checks results, null tasks and shutdown. |
-| Removing the 15 executor files together | Reverted | Unciv failed at :web:generateJavaScript. The fallback in Dispatchers.createThreadpoolDispatcher implements java.util.concurrent.ThreadFactory, which was missing. This proves the whole deletion fails. It does not establish that every file is required by the game. |
-| ThreadPoolExecutor and ScheduledThreadPoolExecutor | Kept | [01](01-render-executor/case.md) and [19](19-scheduled-thread-pool/case.md) construct the pools. Kotlin coroutines also reference the scheduled type. The web backend now uses a suspendable render worker. |
-| Future, FutureTask, scheduling and timeout support | Kept | Cases 17–19 exercise these APIs and their dependencies. |
-| DigestException | Kept | The fork's repro-sha1 checks output buffer errors. The game's SHA-1 probe alone misses this path. |
+| Production files differing from stock in classlib, core and JSO APIs | 58 | 43 |
+| Chrome primary probes | 44/44 | 39/44 |
+| Compiler suites | 3/3 | 3/3 |
+| Probes 01 and 16–19 | Passed | Missing executor and future APIs |
+| Supplemental probes 12b and 13b | Missing APIs | Missing APIs |
 
-All 49 rows kept their previous outcomes against fork 4a47ba895 in this run. The updated case 17 covers all three overloads. The game build passed four web unit tests. The generated JavaScript names AbstractExecutorService as the parent of Executors$CachedThreadPool.
-
-The deletion trial started at 4a47ba895. It removed the added concurrent classes whose names contain Executor or Future plus TDelayed, TDelayedWorkQueue, TRejectedExecutionHandler, TThreadFactory and TTimeoutException. It kept TRejectedExecutionException and stock TExecutor. Reproduce with the game revision below and the same local override in an isolated checkout.
+All 49 rows remain in the report. Only 01 and 16–19 changed status. Their programs directly request removed classes. Older Unciv builds and other consumers that require these APIs should keep their existing pin. See the [15 removed files](../../provenance.md#executor-removal). The stock and JVM results use the same fixture sources as the preceding run. Chrome reran the emitted programs for both targets.
 
 ## Browser integration run
 
-The [Unciv checkout](https://github.com/yairm210/Unciv/tree/025e3c0b2cea6d048ce860bff33de16725893e9c) built with [TeaVM a9aa80f4e](https://github.com/YosefLm/teavm/commit/a9aa80f4e6cb7c2edcb11cf97e33c6de8e679ad9) using the local source override `gradle -Pweb -PteavmPath=C:/gits/teavm-minimal :web:test :web:preparePages` and gdx-teavm c13aa5c3. The standalone matrix uses Unciv f8ad846c. After refresh, Windowed stayed selected but the left edge of some labels was clipped. The cause is unverified. Chrome 159 passed the HTTP and standalone font contracts. The game accepted a valid custom font, fell back for malformed bytes, reached the world screen via Quickstart, and displayed Windowed mode before and after refresh. This run leaves the production archive pin unchanged.
+Use the Unciv revision above with gdx-teavm c13aa5c3 and run `gradle -Pweb :web:test :web:preparePages`. The separate compatibility suite uses Unciv f8ad846c. Chrome 159 passed the standalone font checks, accepted a valid custom font, fell back for malformed data and reached the world screen through Quickstart. Display resizing and refresh passed with Windowed selected before and after refresh. The generated game contains WebEventLoop and no ThreadPools, ThreadFactory, ExecutorService or ThreadPoolExecutor class symbols.
+
+The local source override and the SHA-256 verified source archive generated identical game JavaScript (SHA-256 E0B57299F217E1BEA8B7F55D253226E90D00EDF21FCA92A9F6A6B38CDD448FA7). The JVM dispatcher test checked thread modes and restart after shutdown. Android was not exercised.
 
 ## Reproduction
 
@@ -33,7 +35,7 @@ Use Python 3.10+, JDK 21, Gradle 9.6.1 and Node 26 with Web Crypto. The original
 | Target | Sibling checkout | Source |
 |---|---|---|
 | Stock | `../teavm-vanilla` | [fc0abd2ce732dc7e1b1cd3753e97915c0ebe66ae](https://github.com/konsoletyper/teavm/commit/fc0abd2ce732dc7e1b1cd3753e97915c0ebe66ae) |
-| Fork | `../teavm-unciv` | [a9aa80f4e6cb7c2edcb11cf97e33c6de8e679ad9](https://github.com/YosefLm/teavm/commit/a9aa80f4e6cb7c2edcb11cf97e33c6de8e679ad9) |
+| Fork | `../teavm-unciv` | [0e21a3f265deefc02ed4d10230ffbe9237acbdb2](https://github.com/YosefLm/teavm/commit/0e21a3f265deefc02ed4d10230ffbe9237acbdb2) |
 
 ```powershell
 # With the two source checkouts above and gradle on PATH
@@ -52,7 +54,7 @@ A nonzero exit is expected while any selected case fails. Inspect `build/<target
 
 ## Results
 
-JVM passed **44/44**. Stock TeaVM passed **7/47**. Refreshed fork passed **47/47**. Chrome 159 (stock) passed **5/44**, with 9 runtime failures and 30 blocked at compilation. Chrome 159 (fork) passed **44/44**, with 0 runtime failures and 0 blocked at compilation.
+JVM passed **44/44**. Stock TeaVM passed **7/47**. Refreshed fork passed **42/47**. Chrome 159 (stock) passed **5/44**, with 9 runtime failures and 30 blocked at compilation. Chrome 159 (fork) passed **39/44**, with 0 runtime failures and 5 blocked at compilation.
 
 Sorted by outcome, then case ID. The two supplemental rows are excluded from totals.
 
@@ -60,8 +62,13 @@ Sorted by outcome, then case ID. The two supplemental rows are excluded from tot
 
 | Case | JVM | Stock JS (Node) | Fork JS (Node) | Stock Chrome | Fork Chrome |
 |---|---|---|---|---|---|
+| [01 - Serial render executor](01-render-executor/case.md) | Pass | Missing API | Missing API | Compile blocked | Compile blocked |
 | [12b - UUID getters (supplemental)](12-uuid-bits/case.md) | Pass | Missing API | Missing API | Compile blocked | Compile blocked |
 | [13b - DOS attribute view (supplemental)](13-dos-file-attributes/case.md) | Pass | Missing API | Missing API | Compile blocked | Compile blocked |
+| [16 - Executors.newCachedThreadPool(ThreadFactory)](16-cached-thread-pool/case.md) | Pass | Missing API | Missing API | Compile blocked | Compile blocked |
+| [17 - ExecutorService.submit, Future.get, shutdown](17-executor-service/case.md) | Pass | Missing API | Missing API | Compile blocked | Compile blocked |
+| [18 - FutureTask.cancel](18-future-task-cancellation/case.md) | Pass | Missing API | Missing API | Compile blocked | Compile blocked |
+| [19 - ScheduledThreadPoolExecutor](19-scheduled-thread-pool/case.md) | Pass | Missing API | Missing API | Compile blocked | Compile blocked |
 
 ### Stock runtime failures
 
@@ -81,7 +88,6 @@ Sorted by outcome, then case ID. The two supplemental rows are excluded from tot
 
 | Case | JVM | Stock JS (Node) | Fork JS (Node) | Stock Chrome | Fork Chrome |
 |---|---|---|---|---|---|
-| [01 - Serial render executor](01-render-executor/case.md) | Pass | Missing API | Pass | Compile blocked | Pass |
 | [02 - Thread.enumerate](02-thread-enumerate/case.md) | Pass | Missing API | Pass | Compile blocked | Pass |
 | [03 - Thread.setContextClassLoader](03-thread-context-loader/case.md) | Pass | Missing API | Pass | Compile blocked | Pass |
 | [04 - Worker.setContextClassLoader](04-worker-context-loader/case.md) | Pass | Missing API | Pass | Compile blocked | Pass |
@@ -96,10 +102,6 @@ Sorted by outcome, then case ID. The two supplemental rows are excluded from tot
 | [13 - DosFileAttributes](13-dos-file-attributes/case.md) | Pass | Missing API | Pass | Compile blocked | Pass |
 | [14 - Package.getSpecificationVersion](14-package-specification-version/case.md) | Pass | Missing API | Pass | Compile blocked | Pass |
 | [15 - SecureRandom.getInstanceStrong](15-strong-secure-random/case.md) | Pass | Missing API | Pass | Compile blocked | Pass |
-| [16 - Executors.newCachedThreadPool(ThreadFactory)](16-cached-thread-pool/case.md) | Pass | Missing API | Pass | Compile blocked | Pass |
-| [17 - ExecutorService.submit, Future.get, shutdown](17-executor-service/case.md) | Pass | Missing API | Pass | Compile blocked | Pass |
-| [18 - FutureTask.cancel](18-future-task-cancellation/case.md) | Pass | Missing API | Pass | Compile blocked | Pass |
-| [19 - ScheduledThreadPoolExecutor](19-scheduled-thread-pool/case.md) | Pass | Missing API | Pass | Compile blocked | Pass |
 | [20 - LinkedBlockingQueue](20-linked-blocking-queue/case.md) | Pass | Missing API | Pass | Compile blocked | Pass |
 | [21 - LockSupport.parkNanos and unpark](21-lock-support/case.md) | Pass | Missing API | Pass | Compile blocked | Pass |
 | [22 - ReentrantReadWriteLock](22-read-write-lock/case.md) | Pass | Missing API | Pass | Compile blocked | Pass |

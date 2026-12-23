@@ -6,11 +6,7 @@ Cancelling before execution prevents the callable from running, marks the task d
 
 ## Relevance
 
-This isolates the future contract used by the fork’s executor implementation behind `core/src/com/unciv/utils/Concurrency.kt`.
-
-## Caveats
-
-This covers cancellation before execution only.
+This isolates cancellation of a Java FutureTask. The game uses coroutine jobs on the browser event loop. This API is absent on the reduced branch. The previous fork passed this probe.
 
 ## Validation snapshot
 
@@ -18,9 +14,10 @@ Tested against the [pinned toolchains](../README.md#reproduction) in this report
 
 | Probe | JVM | Stock JS (Node) | Fork JS (Node) | Stock Chrome | Fork Chrome |
 |---|---|---|---|---|---|
-| [Case18.java](Case18.java) | Pass | Missing API | Pass | Compile blocked | Pass |
+| [Case18.java](Case18.java) | Pass | Missing API | Missing API | Compile blocked | Compile blocked |
 
 - **Stock 18**  `Class java.util.concurrent.FutureTask was not found`
+- **Fork 18**  `Class java.util.concurrent.FutureTask was not found`
 
 Headless Chrome 159 runs each compiled case in a fresh page. Compile blocked means TeaVM emitted no runnable JavaScript.
 
